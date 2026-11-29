@@ -29,6 +29,7 @@
     "prisma:dev": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "access:grant-order-payment": "node scripts/grant-order-payment-access.mjs",
+    "migration:legacy": "node scripts/legacy-migration.mjs",
     "verify": "pnpm prisma:generate && pnpm contract:check && pnpm typecheck && pnpm test && pnpm lint && pnpm build"
   },
   "dependencies": {
