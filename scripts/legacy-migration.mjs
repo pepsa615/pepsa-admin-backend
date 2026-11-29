@@ -130,6 +130,57 @@ export function redactedReport(kind, file, source, results) {
   };
 }
 
+export async function recordAuditBatch(kind, file, source, results) {
+  const { PrismaClient } = await import('@prisma/client');
+  const prisma = new PrismaClient();
+  const platform = kind.toUpperCase();
+  const sourceSha256 = digest(source);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await tx.legacyMigrationBatch.upsert({
+        where: { platform_sourceSha256: { platform, sourceSha256 } },
+        update: {
+          sourceFile: basename(file),
+          totalRows: results.length,
+          quarantinedRows: results.filter((row) => row.disposition === 'QUARANTINED').length,
+        },
+        create: {
+          platform,
+          sourceFile: basename(file),
+          sourceSha256,
+          totalRows: results.length,
+          quarantinedRows: results.filter((row) => row.disposition === 'QUARANTINED').length,
+        },
+      });
+      for (const row of results) {
+        const rowFingerprint = digest(JSON.stringify(row));
+        await tx.legacyMigrationRecord.upsert({
+          where: { batchId_sourceRow: { batchId: batch.id, sourceRow: row.sourceRow } },
+          update: {
+            sourceId: row.sourceId,
+            rowFingerprint,
+            disposition: row.disposition,
+            reasons: row.reasons,
+            linkedVendorSourceId: kind === 'rider' && Number.isFinite(row.dispatchId) ? String(row.dispatchId) : null,
+          },
+          create: {
+            batchId: batch.id,
+            sourceRow: row.sourceRow,
+            sourceId: row.sourceId,
+            rowFingerprint,
+            disposition: row.disposition,
+            reasons: row.reasons,
+            linkedVendorSourceId: kind === 'rider' && Number.isFinite(row.dispatchId) ? String(row.dispatchId) : null,
+          },
+        });
+      }
+      return { batchId: batch.id, recorded: results.length };
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 async function readStdin() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
@@ -159,12 +210,13 @@ export function classifyProduction(results, databaseRows) {
 
 async function main() {
   const [mode, kind, file] = process.argv.slice(2);
-  if (!['validate', 'dry-run', 'production-dry-run', 'report'].includes(mode) || !['customer', 'vendor', 'rider'].includes(kind) || !file)
-    throw new Error('Usage: legacy-migration.mjs <validate|dry-run|production-dry-run|report> <customer|vendor|rider> <csv>');
+  if (!['validate', 'dry-run', 'production-dry-run', 'report', 'record'].includes(mode) || !['customer', 'vendor', 'rider'].includes(kind) || !file)
+    throw new Error('Usage: legacy-migration.mjs <validate|dry-run|production-dry-run|report|record> <customer|vendor|rider> <csv>');
   const source = await readFile(file, 'utf8');
   const results = validate(kind, parseCsv(source).map((row) => project(kind, row)));
   const report = redactedReport(kind, file, source, results);
   if (mode === 'production-dry-run') report.production = classifyProduction(results, (await readStdin()).split('\n').filter(Boolean));
+  if (mode === 'record') report.audit = await recordAuditBatch(kind, file, source, results);
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   if (results.some((row) => row.disposition === 'QUARANTINED') || report.production?.ambiguous) process.exitCode = 2;
 }

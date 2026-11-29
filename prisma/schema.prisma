@@ -57,6 +57,21 @@ enum AuditOutcome {
   FAILURE
 }
 
+enum LegacyMigrationPlatform {
+  CUSTOMER
+  VENDOR
+  RIDER
+}
+
+enum LegacyMigrationDisposition {
+  READY
+  QUARANTINED
+  IMPORTED
+  MERGED
+  UNCHANGED
+  FAILED
+}
+
 enum ApprovalStatus {
   PENDING
   APPROVED
@@ -174,6 +189,47 @@ model AdminSession {
   user          AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
 
   @@index([adminUserId, expiresAt])
+}
+
+model LegacyMigrationBatch {
+  id           String                  @id @default(uuid())
+  platform     LegacyMigrationPlatform
+  sourceFile   String
+  sourceSha256 String
+  totalRows    Int
+  importedRows Int                     @default(0)
+  mergedRows   Int                     @default(0)
+  quarantinedRows Int                  @default(0)
+  failedRows   Int                     @default(0)
+  startedAt    DateTime                @default(now())
+  completedAt  DateTime?
+  records      LegacyMigrationRecord[]
+
+  @@unique([platform, sourceSha256])
+  @@index([platform, startedAt])
+  @@map("legacy_migration_batches")
+}
+
+model LegacyMigrationRecord {
+  id            String                     @id @default(uuid())
+  batchId       String
+  sourceRow     Int
+  sourceId      String
+  rowFingerprint String
+  disposition   LegacyMigrationDisposition
+  reasons       Json?
+  destinationId String?
+  actionTaken   String?
+  linkedVendorSourceId String?
+  linkedVendorDestinationId String?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+  batch         LegacyMigrationBatch       @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, sourceRow])
+  @@index([destinationId])
+  @@index([disposition])
+  @@map("legacy_migration_records")
 }
 
 model Platform {
