@@ -22,6 +22,9 @@ const routes: readonly Route[] = [
   { key: 'onboarding-documents-list', method: 'GET', path: '/v1/internal/onboarding/documents', permission: 'rider.onboarding.read', risk: 'medium' },
   { key: 'onboarding-document-get', method: 'GET', path: '/v1/internal/onboarding/documents/{documentKey}', permission: 'rider.onboarding.read', risk: 'medium' },
   { key: 'onboarding-document-save', method: 'POST', path: '/v1/internal/onboarding/documents/{documentKey}', permission: 'rider.onboarding.manage', risk: 'high' },
+  { key: 'applications-list', method: 'GET', path: '/v1/internal/applications', permission: 'rider.applications.read', risk: 'medium' },
+  { key: 'application-get', method: 'GET', path: '/v1/internal/applications/{applicationId}', permission: 'rider.applications.read', risk: 'medium' },
+  { key: 'application-review', method: 'POST', path: '/v1/internal/applications/{applicationId}/review', permission: 'rider.applications.manage', risk: 'high' },
 ];
 
 export class RiderAdapter implements PlatformAdapter {
@@ -65,7 +68,7 @@ export class RiderAdapter implements PlatformAdapter {
 
     const payload: Record<string, unknown> = { ...operation.payload, actorId: operation.actor.actorId };
     let path = route.path;
-    for (const key of ['jobId', 'claimId', 'documentKey']) {
+    for (const key of ['jobId', 'claimId', 'documentKey', 'applicationId']) {
       const fromPayload = payload[key];
       const fromQuery = operation.query?.get(key);
       const value =

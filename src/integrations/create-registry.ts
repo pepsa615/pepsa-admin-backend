@@ -4,6 +4,7 @@ import { PepsaOrderAdapter } from './pepsa-order/index.js';
 import { PepsaPaymentAdapter } from './pepsa-payment/index.js';
 import { VendorAdapter } from './vendor/index.js';
 import { RiderAdapter } from './rider/index.js';
+import { CustomerAdapter } from './customer/index.js';
 import { PlatformAdapterRegistry } from './registry.js';
 
 export function createAdapterRegistry(config: AppConfig) {
@@ -50,6 +51,14 @@ export function createAdapterRegistry(config: AppConfig) {
       config.vendorService.retryAttempts,
       config.vendorService.circuitFailureThreshold,
       config.vendorService.circuitOpenMs,
+    ),
+  );
+  adapters.register(
+    new CustomerAdapter(
+      config.customerService.baseUrl,
+      config.customerService.timeoutMs,
+      config.customerService.audience,
+      config.actorSigningSecret,
     ),
   );
   adapters.register(

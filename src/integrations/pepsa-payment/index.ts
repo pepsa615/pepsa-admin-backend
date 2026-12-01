@@ -189,6 +189,10 @@ const ROUTES: readonly RouteDefinition[] = Object.freeze([
     retryable: false,
   },
   ...([
+    ['finance-accounts', '/v1/admin/finance/accounts', 'payment.accounts.read'],
+    ['finance-account', '/v1/admin/finance/accounts/{userId}', 'payment.accounts.read'],
+    ['finance-account-transactions', '/v1/admin/finance/accounts/{userId}/transactions', 'payment.transactions.read'],
+    ['finance-account-ledger', '/v1/admin/finance/accounts/{userId}/ledger', 'payment.ledger.read'],
     ['finance-overview', '/v1/admin/finance/overview', 'payment.finance.read'],
     ['finance-transactions', '/v1/admin/finance/transactions', 'payment.transactions.read'],
     ['finance-transaction', '/v1/admin/finance/transactions/{transactionId}', 'payment.transactions.read'],

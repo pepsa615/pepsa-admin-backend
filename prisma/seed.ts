@@ -82,6 +82,7 @@ const paymentPermissions: Array<[string, RiskLevel, boolean]> = [
   ['payment.transactions.read', 'MEDIUM', true],
   ['payment.transactions.pii', 'HIGH', false],
   ['payment.ledger.read', 'HIGH', true],
+  ['payment.accounts.read', 'HIGH', true],
   ['payment.levies.read', 'MEDIUM', true],
   ['payment.levies.manage', 'HIGH', false],
   ['payment.levies.approve', 'CRITICAL', false],
@@ -113,12 +114,18 @@ const vendorPermissions: Array<[string, RiskLevel, boolean]> = [
   ['vendor.audit.read', 'MEDIUM', true],
 ];
 const riderPermissions: Array<[string, RiskLevel, boolean]> = [
+  ['rider.applications.read', 'HIGH', true],
+  ['rider.applications.manage', 'HIGH', true],
   ['rider.provisioning.read', 'HIGH', true],
   ['rider.provisioning.manage', 'CRITICAL', false],
   ['rider.insurance.read', 'HIGH', true],
   ['rider.insurance.manage', 'CRITICAL', false],
   ['rider.onboarding.read', 'MEDIUM', true],
   ['rider.onboarding.manage', 'HIGH', true],
+];
+const customerPermissions: Array<[string, RiskLevel, boolean]> = [
+  ['customer.customers.read', 'HIGH', true],
+  ['customer.customers.manage', 'CRITICAL', false],
 ];
 
 async function upsertPlatformWithEnvironments(input: {
@@ -292,6 +299,10 @@ async function main() {
     adapterType: 'rider',
     productionStatus: orderPaymentEnvStatus,
   });
+  const customerPlatform = await upsertPlatformWithEnvironments({
+    key: 'customer', name: 'Customer', description: 'Pepsa customer operations platform',
+    adapterType: 'customer', productionStatus: orderPaymentEnvStatus,
+  });
 
   const globals = await Promise.all(
     globalPermissions.map(([key, riskLevel, delegatable]) =>
@@ -331,11 +342,11 @@ async function main() {
   const financeRoleSpecs = [
     {
       key: 'payment-accountant', name: 'Payment Accountant',
-      permissions: ['payment.finance.read','payment.transactions.read','payment.ledger.read','payment.levies.read','payment.reconciliation.read','payment.reconciliation.prepare','payment.settlements.read','payment.provider-events.read','payment.exports.create','payment.adjustments.request','payment.remittances.prepare'],
+      permissions: ['payment.finance.read','payment.accounts.read','payment.transactions.read','payment.ledger.read','payment.levies.read','payment.reconciliation.read','payment.reconciliation.prepare','payment.settlements.read','payment.provider-events.read','payment.exports.create','payment.adjustments.request','payment.remittances.prepare'],
     },
     {
       key: 'finance-approver', name: 'Finance Approver',
-      permissions: ['payment.finance.read','payment.transactions.read','payment.transactions.pii','payment.ledger.read','payment.levies.read','payment.levies.manage','payment.levies.approve','payment.reconciliation.read','payment.reconciliation.resolve','payment.settlements.read','payment.provider-events.read','payment.exports.create','payment.adjustments.approve','payment.remittances.approve'],
+      permissions: ['payment.finance.read','payment.accounts.read','payment.transactions.read','payment.transactions.pii','payment.ledger.read','payment.levies.read','payment.levies.manage','payment.levies.approve','payment.reconciliation.read','payment.reconciliation.resolve','payment.settlements.read','payment.provider-events.read','payment.exports.create','payment.adjustments.approve','payment.remittances.approve'],
     },
   ];
   for (const spec of financeRoleSpecs) {
@@ -359,6 +370,11 @@ async function main() {
     platformId: riderPlatform.id,
     platformKey: riderPlatform.key,
     permissions: riderPermissions,
+  });
+  const customerAccess = await seedPlatformAccess({
+    platformId: customerPlatform.id,
+    platformKey: customerPlatform.key,
+    permissions: customerPermissions,
   });
 
   const superRole = await db.role.upsert({
@@ -470,6 +486,7 @@ async function main() {
       { platform: paymentPlatform, roleId: paymentAccess.operationsRole.id, label: 'payment' },
       { platform: vendorPlatform, roleId: vendorAccess.operationsRole.id, label: 'vendor' },
       { platform: riderPlatform, roleId: riderAccess.operationsRole.id, label: 'rider' },
+      { platform: customerPlatform, roleId: customerAccess.operationsRole.id, label: 'customer' },
     ]) {
       await db.platformMembership.upsert({
         where: {

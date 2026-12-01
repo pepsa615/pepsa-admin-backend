@@ -30,12 +30,14 @@ const environmentSchema = z.object({
   VENDOR_SERVICE_AUDIENCE: z.string().min(1).default('pepsa-vendor-admin'),
   RIDER_SERVICE_BASE_URL: z.string().url().default('http://localhost:4000'),
   RIDER_ADMIN_API_TOKEN: z.string().min(24).default('development-rider-admin-token'),
+  CUSTOMER_SERVICE_BASE_URL: z.string().url().default('http://localhost:4000'),
+  CUSTOMER_SERVICE_AUDIENCE: z.string().min(1).default('pepsa-customer-admin'),
   PLATFORM_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().max(30_000).default(5_000),
   PLATFORM_RETRY_ATTEMPTS: z.coerce.number().int().min(0).max(5).default(2),
   PLATFORM_CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(2).max(20).default(5),
   PLATFORM_CIRCUIT_OPEN_MS: z.coerce.number().int().positive().max(300_000).default(30_000),
-  SESSION_TTL_MINUTES: z.coerce.number().int().positive().max(720).default(60),
-  SESSION_IDLE_MINUTES: z.coerce.number().int().positive().max(120).default(15),
+  SESSION_TTL_MINUTES: z.coerce.number().int().positive().max(720).default(480),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().positive().max(480).default(120),
   SMTP_HOST: z.string().min(1).optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_SECURE: z.coerce.boolean().default(false),
@@ -123,6 +125,11 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
     riderService: {
       baseUrl: parsed.RIDER_SERVICE_BASE_URL,
       apiToken: parsed.RIDER_ADMIN_API_TOKEN,
+      timeoutMs: parsed.PLATFORM_REQUEST_TIMEOUT_MS,
+    },
+    customerService: {
+      baseUrl: parsed.CUSTOMER_SERVICE_BASE_URL,
+      audience: parsed.CUSTOMER_SERVICE_AUDIENCE,
       timeoutMs: parsed.PLATFORM_REQUEST_TIMEOUT_MS,
     },
     email: {
