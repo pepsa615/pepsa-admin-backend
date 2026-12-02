@@ -13,7 +13,7 @@ module.exports = {
       autorestart: true,
       merge_logs: true,
       time: true,
-      env: { NODE_ENV: 'production', PORT: port },
+      env: { ...process.env, NODE_ENV: 'production', PORT: port },
     },
     {
       name: `pepsa-admin-workers${processSuffix}`,
@@ -25,7 +25,7 @@ module.exports = {
       autorestart: true,
       merge_logs: true,
       time: true,
-      env: { NODE_ENV: 'production' },
+      env: { ...process.env, NODE_ENV: 'production' },
     },
   ],
 };
