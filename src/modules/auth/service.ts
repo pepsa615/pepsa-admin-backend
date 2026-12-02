@@ -121,7 +121,7 @@ export class AuthService {
       outcome: 'SUCCESS',
       requestId: input.requestId,
     });
-    return this.config.environment === 'production' ? {} : { developmentToken: token };
+    return {};
   }
 
   async resetPassword(input: {

@@ -20,9 +20,9 @@ const recoverySchema = z.object({
     .regex(/^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/),
 });
 const resetRequestSchema = z.object({ email: z.string().email().max(320) });
-const resetSchema = z.object({
+export const resetSchema = z.object({
   token: z.string().min(32).max(200),
-  password: z.string().min(14).max(200),
+  password: z.string().min(8).max(200),
   mfaCode: z
     .string()
     .regex(/^\d{6}$/)

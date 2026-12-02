@@ -33,6 +33,17 @@ paths:
   /auth/password-reset:
     post:
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password, mfaCode]
+              properties:
+                token: { type: string, minLength: 32, maxLength: 200 }
+                password: { type: string, minLength: 8, maxLength: 200 }
+                mfaCode: { type: string, pattern: '^\\d{6}$' }
       responses:
         {
           '204': { description: Password reset and sessions revoked },

@@ -34,7 +34,9 @@ export function internalDeliveryRoutes(config: AppConfig) {
     requireBearerToken(config.recoveryDelivery?.token),
     async (request, response) => {
       const body = recoveryBodySchema.parse(request.body);
-      const actionUrl = `${config.frontendOrigin}/login?reset=${encodeURIComponent(body.token)}`;
+      // Put the one-time secret in the URL fragment so browsers do not send it
+      // to the web server in the HTTP request or referrer headers.
+      const actionUrl = `${config.frontendOrigin}/login#reset=${encodeURIComponent(body.token)}`;
 
       await sendIdentityEmail(config, {
         to: body.email,

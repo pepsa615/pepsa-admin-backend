@@ -511,8 +511,8 @@ async function main() {
   }
 
   if (email && password) {
-    if (password.length < 14)
-      throw new Error('BOOTSTRAP_ADMIN_PASSWORD must contain at least 14 characters');
+    if (password.length < 8)
+      throw new Error('BOOTSTRAP_ADMIN_PASSWORD must contain at least 8 characters');
     await upsertBootstrapAdmin({
       email,
       password,
@@ -521,8 +521,8 @@ async function main() {
   }
 
   if (email2 && password2) {
-    if (password2.length < 14)
-      throw new Error('BOOTSTRAP_ADMIN2_PASSWORD must contain at least 14 characters');
+    if (password2.length < 8)
+      throw new Error('BOOTSTRAP_ADMIN2_PASSWORD must contain at least 8 characters');
     await upsertBootstrapAdmin({
       email: email2,
       password: password2,
