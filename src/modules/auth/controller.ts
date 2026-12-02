@@ -6,9 +6,11 @@ import { AppError } from '../../core/errors.js';
 import type { AuthService } from './service.js';
 import type { AuthorizationMiddleware } from './middleware.js';
 
-const loginSchema = z.object({
+export const loginSchema = z.object({
   email: z.string().email().max(320),
-  password: z.string().min(12).max(200),
+  // Sign-in must accept legacy passwords. Strength is enforced only when a
+  // password is created or reset, otherwise valid existing users are locked out.
+  password: z.string().min(1).max(200),
 });
 const mfaSchema = z.object({ code: z.string().regex(/^\d{6}$/) });
 const recoverySchema = z.object({

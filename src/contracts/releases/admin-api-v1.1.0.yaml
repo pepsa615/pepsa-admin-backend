@@ -22,7 +22,7 @@ paths:
               properties:
                 {
                   email: { type: string, format: email },
-                  password: { type: string, minLength: 12 },
+                  password: { type: string, minLength: 1, maxLength: 200 },
                 }
       responses:
         { '202': { description: MFA required }, '401': { $ref: '#/components/responses/Error' } }
@@ -305,4 +305,3 @@ components:
                   { code: { type: string }, message: { type: string }, requestId: { type: string } }
 security:
   - sessionCookie: []
-
