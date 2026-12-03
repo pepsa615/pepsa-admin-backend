@@ -194,7 +194,11 @@ export class VendorAdapter implements PlatformAdapter {
             permissions: operation.actor.permissions,
             requestId: operation.actor.requestId,
             environmentId: operation.actor.environmentId,
-            environment: operation.actor.environment,
+            // The selected Admin environment may be named "sandbox" while the
+            // deployed Vendor lane is named "staging". Authentication must be
+            // bound to the deploy lane, not to a UI/database display key.
+            environment:
+              process.env.DEPLOYMENT_ENVIRONMENT ?? operation.actor.environment ?? 'production',
             resourceScopes: operation.actor.resourceScopes,
             mfaVerified: operation.actor.mfaVerified,
             approvalId: operation.actor.approvalId,

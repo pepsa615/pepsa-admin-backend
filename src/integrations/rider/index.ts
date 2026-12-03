@@ -12,19 +12,20 @@ type Route = {
   path: string;
   permission: string;
   risk: PlatformCapabilities['operations'][number]['risk'];
+  destinationPermission: string;
 };
 
 const routes: readonly Route[] = [
-  { key: 'wallet-provisioning-list', method: 'GET', path: '/v1/internal/wallet-provisioning', permission: 'rider.provisioning.read', risk: 'high' },
-  { key: 'wallet-provisioning-reconcile', method: 'POST', path: '/v1/internal/wallet-provisioning/{jobId}/reconcile', permission: 'rider.provisioning.manage', risk: 'critical' },
-  { key: 'insurance-claims-list', method: 'GET', path: '/v1/internal/insurance/claims', permission: 'rider.insurance.read', risk: 'high' },
-  { key: 'insurance-claim-review', method: 'POST', path: '/v1/internal/insurance/claims/{claimId}/review', permission: 'rider.insurance.manage', risk: 'critical' },
-  { key: 'onboarding-documents-list', method: 'GET', path: '/v1/internal/onboarding/documents', permission: 'rider.onboarding.read', risk: 'medium' },
-  { key: 'onboarding-document-get', method: 'GET', path: '/v1/internal/onboarding/documents/{documentKey}', permission: 'rider.onboarding.read', risk: 'medium' },
-  { key: 'onboarding-document-save', method: 'POST', path: '/v1/internal/onboarding/documents/{documentKey}', permission: 'rider.onboarding.manage', risk: 'high' },
-  { key: 'applications-list', method: 'GET', path: '/v1/internal/applications', permission: 'rider.applications.read', risk: 'medium' },
-  { key: 'application-get', method: 'GET', path: '/v1/internal/applications/{applicationId}', permission: 'rider.applications.read', risk: 'medium' },
-  { key: 'application-review', method: 'POST', path: '/v1/internal/applications/{applicationId}/review', permission: 'rider.applications.manage', risk: 'high' },
+  { key: 'wallet-provisioning-list', method: 'GET', path: '/v1/internal/wallet-provisioning', permission: 'rider.provisioning.read', destinationPermission: 'wallet-provisioning:read', risk: 'high' },
+  { key: 'wallet-provisioning-reconcile', method: 'POST', path: '/v1/internal/wallet-provisioning/{jobId}/reconcile', permission: 'rider.provisioning.manage', destinationPermission: 'wallet-provisioning:reconcile', risk: 'critical' },
+  { key: 'insurance-claims-list', method: 'GET', path: '/v1/internal/insurance/claims', permission: 'rider.insurance.read', destinationPermission: 'rider.insurance.read', risk: 'high' },
+  { key: 'insurance-claim-review', method: 'POST', path: '/v1/internal/insurance/claims/{claimId}/review', permission: 'rider.insurance.manage', destinationPermission: 'rider.insurance.manage', risk: 'critical' },
+  { key: 'onboarding-documents-list', method: 'GET', path: '/v1/internal/onboarding/documents', permission: 'rider.onboarding.read', destinationPermission: 'rider.onboarding.read', risk: 'medium' },
+  { key: 'onboarding-document-get', method: 'GET', path: '/v1/internal/onboarding/documents/{documentKey}', permission: 'rider.onboarding.read', destinationPermission: 'rider.onboarding.read', risk: 'medium' },
+  { key: 'onboarding-document-save', method: 'POST', path: '/v1/internal/onboarding/documents/{documentKey}', permission: 'rider.onboarding.manage', destinationPermission: 'rider.onboarding.manage', risk: 'high' },
+  { key: 'applications-list', method: 'GET', path: '/v1/internal/applications', permission: 'rider.applications.read', destinationPermission: 'rider.applications.read', risk: 'medium' },
+  { key: 'application-get', method: 'GET', path: '/v1/internal/applications/{applicationId}', permission: 'rider.applications.read', destinationPermission: 'rider.applications.read', risk: 'medium' },
+  { key: 'application-review', method: 'POST', path: '/v1/internal/applications/{applicationId}/review', permission: 'rider.applications.manage', destinationPermission: 'rider.applications.manage', risk: 'high' },
 ];
 
 export class RiderAdapter implements PlatformAdapter {
@@ -90,7 +91,7 @@ export class RiderAdapter implements PlatformAdapter {
         Authorization: `Bearer ${this.apiToken}`,
         'Content-Type': 'application/json',
         'X-Request-Id': operation.actor.requestId,
-        'X-Admin-Permissions': operation.actor.permissions.join(','),
+        'X-Admin-Permissions': route.destinationPermission,
         'X-Admin-Actor-Id': operation.actor.actorId,
         ...(operation.idempotencyKey ? { 'Idempotency-Key': operation.idempotencyKey } : {}),
       },
