@@ -27,13 +27,20 @@ const html = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => (
 
 const prisma = new PrismaClient();
 const reportPath = process.env.CAMPAIGN_REPORT_FILE ?? 'legacy-welcome-campaign-report.json';
-const report = { startedAt: new Date().toISOString(), eligible: {}, sent: { customerEmail: 0, vendorEmail: 0, riderEmail: 0, riderSms: 0 }, failed: [], skipped: [] };
+const retryReportPath = process.env.CAMPAIGN_RETRY_REPORT_FILE;
+const selectedPlatforms = new Set((process.env.CAMPAIGN_PLATFORMS || 'CUSTOMER,VENDOR,RIDER').split(',').map((value) => value.trim().toUpperCase()).filter(Boolean));
+const report = { startedAt: new Date().toISOString(), retryOf: retryReportPath || null, eligible: {}, sent: { customerEmail: 0, vendorEmail: 0, riderEmail: 0, riderSms: 0 }, failed: [], skipped: [] };
+const persistReport = async () => writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 async function main() {
   const [customerEnv, vendorEnv, riderEnv] = await Promise.all([
     envFile('CUSTOMER_ENV_FILE'), envFile('VENDOR_ENV_FILE'), envFile('RIDER_ENV_FILE'),
   ]);
   const urls = { customer: databaseUrl(customerEnv), vendor: databaseUrl(vendorEnv), rider: databaseUrl(riderEnv) };
+  const retryIds = retryReportPath
+    ? new Set(JSON.parse(await readFile(retryReportPath, 'utf8')).failed.map((failure) => `${failure.platform}:${failure.id}`))
+    : null;
   const transporter = nodemailer.createTransport({
     host: customerEnv.SMTP_HOST,
     port: Number(customerEnv.SMTP_PORT || 587),
@@ -59,6 +66,8 @@ async function main() {
   };
 
   for (const batch of batches) for (const record of batch.records) {
+    if (!selectedPlatforms.has(batch.platform)) continue;
+    if (retryIds && !retryIds.has(`${batch.platform}:${record.destinationId}`)) continue;
     try {
       if (batch.platform === 'CUSTOMER') {
         const user = row(urls.customer, `SELECT "fullName" AS name,email,"isActive" AS active FROM users WHERE id=${quote(record.destinationId)}`);
@@ -68,6 +77,7 @@ async function main() {
           'Use the secure password setup page to activate your migrated account. You can then register your business, create delivery links, book deliveries, and track orders.',
         ], 'https://customer.pepsa.co/forgot-password', 'Set your password');
         report.sent.customerEmail += 1;
+        await sleep(Number(process.env.EMAIL_SEND_DELAY_MS || 1500));
       } else if (batch.platform === 'VENDOR') {
         const user = row(urls.vendor, `SELECT u."firstName"||' '||u."lastName" AS name,u.email FROM users u WHERE u."tenantId"=${quote(record.destinationId)} ORDER BY u."createdAt" LIMIT 1`);
         if (!user?.email) { report.skipped.push({ platform: 'VENDOR', id: record.destinationId, reason: 'missing_email' }); continue; }
@@ -99,10 +109,12 @@ async function main() {
       }
     } catch (error) {
       report.failed.push({ platform: batch.platform, id: record.destinationId, error: String(error?.message ?? error).replace(/[\w.+-]+@[\w.-]+/g, '[redacted-email]') });
+    } finally {
+      await persistReport();
     }
   }
   report.completedAt = new Date().toISOString();
-  await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+  await persistReport();
   console.log(JSON.stringify({ eligible: report.eligible, sent: report.sent, failed: report.failed.length, skipped: report.skipped.length }));
 }
 
