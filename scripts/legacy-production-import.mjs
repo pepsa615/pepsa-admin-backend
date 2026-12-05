@@ -83,8 +83,8 @@ async function importVendors(prisma, url, file) {
           RETURNING "id"
         ), user_row AS (
           INSERT INTO "users" ("id","tenantId","email","normalizedEmail","firstName","lastName","phone","passwordHash","status","tokenVersion","createdAt","updatedAt")
-          SELECT gen_random_uuid(),"id",${q(row.email)},${q(row.email)},${q(row.firstName)},${q(row.lastName)},${q(row.phone)},${q(lockedSecret())},'PENDING'::"UserStatus",1,now(),now() FROM vendor_row
-          ON CONFLICT ("normalizedEmail") DO UPDATE SET "firstName"=EXCLUDED."firstName", "lastName"=EXCLUDED."lastName", "phone"=EXCLUDED."phone", "passwordHash"=EXCLUDED."passwordHash", "status"='PENDING'::"UserStatus", "tokenVersion"="users"."tokenVersion"+1, "updatedAt"=now()
+          SELECT gen_random_uuid(),"id",${q(row.email)},${q(row.email)},${q(row.firstName)},${q(row.lastName)},${q(row.phone)},${q(lockedSecret())},'ACTIVE'::"UserStatus",1,now(),now() FROM vendor_row
+          ON CONFLICT ("normalizedEmail") DO UPDATE SET "firstName"=EXCLUDED."firstName", "lastName"=EXCLUDED."lastName", "phone"=EXCLUDED."phone", "passwordHash"=EXCLUDED."passwordHash", "status"='ACTIVE'::"UserStatus", "tokenVersion"="users"."tokenVersion"+1, "updatedAt"=now()
           RETURNING "id","tenantId"
         ), role_row AS (
           INSERT INTO "roles" ("id","tenantId","name","permissions","isOwner","createdAt","updatedAt")
