@@ -54,6 +54,66 @@ describe('platform and environment isolation', () => {
     expect(res.locals.platformEnvironment).toEqual({ id: 'prod-id', key: 'production' });
   });
 
+  it('slides the session cookie and extends expiry on authenticated requests', async () => {
+    const lastSeenAt = new Date(Date.now() - 2 * 60_000);
+    const expiresAt = new Date(Date.now() + 60_000);
+    const update = vi.fn().mockResolvedValue({});
+    const db = {
+      adminSession: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'session-1',
+          revokedAt: null,
+          mfaVerifiedAt: new Date(),
+          expiresAt,
+          lastSeenAt,
+          csrfHash: 'csrf',
+          stepUpAt: null,
+          user: {
+            id: 'user-1',
+            email: 'admin@pepsa.co',
+            name: 'Admin',
+            status: 'ACTIVE',
+            memberships: [],
+            assignments: [],
+            emergencyGrants: [],
+          },
+        }),
+        update,
+      },
+    } as unknown as Database;
+    const config = loadConfig({ NODE_ENV: 'test' });
+    const cookie = vi.fn();
+    const response = {
+      locals: {},
+      setHeader: vi.fn(),
+      cookie,
+    } as unknown as Response;
+    const middleware = new AuthorizationMiddleware(db, config, {
+      record: vi.fn(),
+    } as unknown as AuditService);
+    const next = vi.fn();
+    await middleware.requireSession(
+      {
+        headers: { cookie: `${config.session.cookieName}=session-token` },
+      } as unknown as Request,
+      response,
+      next,
+    );
+    expect(next).toHaveBeenCalledWith();
+    expect(cookie).toHaveBeenCalledWith(
+      config.session.cookieName,
+      'session-token',
+      expect.objectContaining({ maxAge: config.session.ttlMs }),
+    );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'session-1' },
+      data: {
+        lastSeenAt: expect.any(Date),
+        expiresAt: expect.any(Date),
+      },
+    });
+  });
+
   it('rejects a missing CSRF token', () => {
     const middleware = new AuthorizationMiddleware(
       {} as Database,
