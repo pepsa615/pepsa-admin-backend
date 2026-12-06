@@ -2,8 +2,10 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { AccessReviewService } from './service.js';
 
+const platformId = z.string().trim().min(1).max(128);
+
 const createSchema = z.object({
-  platformId: z.string().uuid(),
+  platformId,
   name: z.string().trim().min(3).max(120),
   dueAt: z.string().datetime(),
 });

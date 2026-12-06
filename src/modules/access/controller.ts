@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AccessService } from './service.js';
 
 const reason = z.string().trim().min(8).max(500);
+const platformId = z.string().trim().min(1).max(128);
 const inviteSchema = z.object({
   email: z.string().email(),
   name: z.string().trim().min(2).max(120),
@@ -10,14 +11,14 @@ const inviteSchema = z.object({
 });
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']), reason });
 const membershipSchema = z.object({
-  platformId: z.string().uuid(),
+  platformId,
   status: z.enum(['ACTIVE', 'SUSPENDED', 'REVOKED']),
   expiresAt: z.string().datetime().optional(),
   reason,
 });
 const assignmentSchema = z.object({
   roleId: z.string().uuid(),
-  platformId: z.string().uuid().optional(),
+  platformId: platformId.optional(),
   environmentId: z.string().uuid().optional(),
   resourceScope: z.record(z.unknown()).optional(),
   expiresAt: z.string().datetime().optional(),
@@ -26,7 +27,7 @@ const assignmentSchema = z.object({
 });
 const revokeSchema = z.object({ reason });
 const roleSchema = z.object({
-  platformId: z.string().uuid().optional(),
+  platformId: platformId.optional(),
   key: z
     .string()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)

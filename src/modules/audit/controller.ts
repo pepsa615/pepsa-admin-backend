@@ -2,10 +2,12 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { AuditService } from './service.js';
 
+const platformId = z.string().trim().min(1).max(128);
+
 const querySchema = z.object({
   cursor: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  platformId: z.string().uuid().optional(),
+  platformId: platformId.optional(),
   actorId: z.string().uuid().optional(),
   action: z.string().trim().max(100).optional(),
   outcome: z.enum(['SUCCESS', 'FAILURE', 'DENIED']).optional(),
