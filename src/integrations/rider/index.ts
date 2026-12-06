@@ -16,6 +16,8 @@ type Route = {
 };
 
 const routes: readonly Route[] = [
+  { key: 'riders-list', method: 'GET', path: '/v1/internal/riders', permission: 'rider.applications.read', destinationPermission: 'rider.applications.read', risk: 'medium' },
+  { key: 'rider-detail', method: 'GET', path: '/v1/internal/riders/{riderId}', permission: 'rider.applications.read', destinationPermission: 'rider.applications.read', risk: 'medium' },
   { key: 'wallet-provisioning-list', method: 'GET', path: '/v1/internal/wallet-provisioning', permission: 'rider.provisioning.read', destinationPermission: 'wallet-provisioning:read', risk: 'high' },
   { key: 'wallet-provisioning-reconcile', method: 'POST', path: '/v1/internal/wallet-provisioning/{jobId}/reconcile', permission: 'rider.provisioning.manage', destinationPermission: 'wallet-provisioning:reconcile', risk: 'critical' },
   { key: 'insurance-claims-list', method: 'GET', path: '/v1/internal/insurance/claims', permission: 'rider.insurance.read', destinationPermission: 'rider.insurance.read', risk: 'high' },
@@ -69,7 +71,7 @@ export class RiderAdapter implements PlatformAdapter {
 
     const payload: Record<string, unknown> = { ...operation.payload, actorId: operation.actor.actorId };
     let path = route.path;
-    for (const key of ['jobId', 'claimId', 'documentKey', 'applicationId']) {
+    for (const key of ['jobId', 'claimId', 'documentKey', 'applicationId', 'riderId']) {
       const fromPayload = payload[key];
       const fromQuery = operation.query?.get(key);
       const value =
