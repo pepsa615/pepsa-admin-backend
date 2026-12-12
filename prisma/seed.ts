@@ -126,6 +126,8 @@ const riderPermissions: Array<[string, RiskLevel, boolean]> = [
 const customerPermissions: Array<[string, RiskLevel, boolean]> = [
   ['customer.customers.read', 'HIGH', true],
   ['customer.customers.manage', 'CRITICAL', false],
+  ['customer.referral.read', 'MEDIUM', true],
+  ['customer.referral.manage', 'HIGH', false],
 ];
 
 async function upsertPlatformWithEnvironments(input: {

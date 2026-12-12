@@ -102,9 +102,24 @@ export class RiderAdapter implements PlatformAdapter {
     }).catch(() => {
       throw new AppError(502, 'RIDER_UNREACHABLE', 'Rider service is unavailable');
     });
-    const body = await response.json().catch(() => ({}));
+    const body = (await response.json().catch(() => ({}))) as {
+      success?: boolean;
+      data?: T;
+      message?: string;
+      error?: unknown;
+    };
     if (!response.ok)
       throw new AppError(response.status, 'RIDER_OPERATION_FAILED', 'Rider operation failed', body);
+    // Rider API wraps payloads as { success, data }. Unwrap so admin UI can
+    // read list.items / detail fields without a double envelope.
+    if (
+      body &&
+      typeof body === 'object' &&
+      'data' in body &&
+      (body.success === true || body.data !== undefined)
+    ) {
+      return body.data as T;
+    }
     return body as T;
   }
 }

@@ -46,6 +46,12 @@ export class AuditService {
       try {
         return await this.db.$transaction(
           async (tx) => {
+            // The audit log is a single integrity chain. Serialise writers at the
+            // database boundary so concurrent dashboard reads cannot race while
+            // selecting the current head and exhaust the generic transaction
+            // retry budget (P2034). The lock is transaction-scoped and is
+            // released automatically on commit/rollback.
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(706_377_201)`;
             const previous = await tx.auditEvent.findFirst({ orderBy: { sequence: 'desc' } });
             const material = canonical(materialFor(input, previous?.integrityHash ?? null));
             const integrityHash = createHash('sha256').update(material).digest('hex');
