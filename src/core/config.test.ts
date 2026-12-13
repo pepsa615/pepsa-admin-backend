@@ -56,10 +56,29 @@ describe('platform service configuration', () => {
     expect(config.paymentService).toEqual({
       baseUrl: 'http://localhost:3400',
       audience: 'pepsa-payment',
-      timeoutMs: 4000,
+      timeoutMs: 30000,
       retryAttempts: 1,
       circuitFailureThreshold: 3,
       circuitOpenMs: 15000,
     });
+    expect(config.businessService.timeoutMs).toBe(30000);
+  });
+
+  it('honours BUSINESS_SERVICE_REQUEST_TIMEOUT_MS when set', () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      PLATFORM_REQUEST_TIMEOUT_MS: '4000',
+      BUSINESS_SERVICE_REQUEST_TIMEOUT_MS: '45000',
+    });
+    expect(config.businessService.timeoutMs).toBe(45000);
+  });
+
+  it('honours PAYMENT_SERVICE_REQUEST_TIMEOUT_MS when set', () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      PLATFORM_REQUEST_TIMEOUT_MS: '4000',
+      PAYMENT_SERVICE_REQUEST_TIMEOUT_MS: '55000',
+    });
+    expect(config.paymentService.timeoutMs).toBe(55000);
   });
 });

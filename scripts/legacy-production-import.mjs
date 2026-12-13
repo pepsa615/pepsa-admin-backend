@@ -83,8 +83,8 @@ async function importVendors(prisma, url, file) {
           RETURNING "id"
         ), user_row AS (
           INSERT INTO "users" ("id","tenantId","email","normalizedEmail","firstName","lastName","phone","passwordHash","status","tokenVersion","createdAt","updatedAt")
-          SELECT gen_random_uuid(),"id",${q(row.email)},${q(row.email)},${q(row.firstName)},${q(row.lastName)},${q(row.phone)},${q(lockedSecret())},'PENDING'::"UserStatus",1,now(),now() FROM vendor_row
-          ON CONFLICT ("normalizedEmail") DO UPDATE SET "firstName"=EXCLUDED."firstName", "lastName"=EXCLUDED."lastName", "phone"=EXCLUDED."phone", "passwordHash"=EXCLUDED."passwordHash", "status"='PENDING'::"UserStatus", "tokenVersion"="users"."tokenVersion"+1, "updatedAt"=now()
+          SELECT gen_random_uuid(),"id",${q(row.email)},${q(row.email)},${q(row.firstName)},${q(row.lastName)},${q(row.phone)},${q(lockedSecret())},'ACTIVE'::"UserStatus",1,now(),now() FROM vendor_row
+          ON CONFLICT ("normalizedEmail") DO UPDATE SET "firstName"=EXCLUDED."firstName", "lastName"=EXCLUDED."lastName", "phone"=EXCLUDED."phone", "passwordHash"=EXCLUDED."passwordHash", "status"='ACTIVE'::"UserStatus", "tokenVersion"="users"."tokenVersion"+1, "updatedAt"=now()
           RETURNING "id","tenantId"
         ), role_row AS (
           INSERT INTO "roles" ("id","tenantId","name","permissions","isOwner","createdAt","updatedAt")
@@ -95,9 +95,13 @@ async function importVendors(prisma, url, file) {
           INSERT INTO "user_roles" ("userId","roleId","assignedAt") SELECT u."id",r."id",now() FROM user_row u JOIN role_row r ON r."tenantId"=u."tenantId"
           ON CONFLICT ("userId","roleId") DO NOTHING
         ), application AS (
-          INSERT INTO "onboarding_applications" ("id","tenantId","createdById","version","status","createdAt","updatedAt")
-          SELECT gen_random_uuid(),"tenantId","id",1,'DRAFT'::"ApplicationStatus",now(),now() FROM user_row
-          ON CONFLICT ("tenantId","version") DO NOTHING
+          INSERT INTO "onboarding_applications" ("id","tenantId","createdById","version","status","personalData","createdAt","updatedAt")
+          SELECT gen_random_uuid(),"tenantId","id",1,'DRAFT'::"ApplicationStatus",jsonb_build_object(
+            'firstName',${q(row.firstName)},'lastName',${q(row.lastName)},'phone',${q(row.phone)},
+            'dateOfBirth',${q(row.dob)},'gender',${q(row.gender)},'homeAddress',${q(row.address)},
+            'state',${q(row.state)},'city',${q(row.city)}
+          ),now(),now() FROM user_row
+          ON CONFLICT ("tenantId","version") DO UPDATE SET "personalData"=COALESCE("onboarding_applications"."personalData",EXCLUDED."personalData"),"updatedAt"=now()
         ) SELECT "tenantId","id" FROM user_row;`);
       const [vendorId, userId] = result.split('|');
       mapping.set(String(row.sourceId), { vendorId, name: row.businessName });

@@ -16,6 +16,8 @@ type Route = {
 };
 
 const routes: readonly Route[] = [
+  { key: 'riders-list', method: 'GET', path: '/v1/internal/riders', permission: 'rider.applications.read', destinationPermission: 'rider.applications.read', risk: 'medium' },
+  { key: 'rider-detail', method: 'GET', path: '/v1/internal/riders/{riderId}', permission: 'rider.applications.read', destinationPermission: 'rider.applications.read', risk: 'medium' },
   { key: 'wallet-provisioning-list', method: 'GET', path: '/v1/internal/wallet-provisioning', permission: 'rider.provisioning.read', destinationPermission: 'wallet-provisioning:read', risk: 'high' },
   { key: 'wallet-provisioning-reconcile', method: 'POST', path: '/v1/internal/wallet-provisioning/{jobId}/reconcile', permission: 'rider.provisioning.manage', destinationPermission: 'wallet-provisioning:reconcile', risk: 'critical' },
   { key: 'insurance-claims-list', method: 'GET', path: '/v1/internal/insurance/claims', permission: 'rider.insurance.read', destinationPermission: 'rider.insurance.read', risk: 'high' },
@@ -69,7 +71,7 @@ export class RiderAdapter implements PlatformAdapter {
 
     const payload: Record<string, unknown> = { ...operation.payload, actorId: operation.actor.actorId };
     let path = route.path;
-    for (const key of ['jobId', 'claimId', 'documentKey', 'applicationId']) {
+    for (const key of ['jobId', 'claimId', 'documentKey', 'applicationId', 'riderId']) {
       const fromPayload = payload[key];
       const fromQuery = operation.query?.get(key);
       const value =
@@ -100,9 +102,24 @@ export class RiderAdapter implements PlatformAdapter {
     }).catch(() => {
       throw new AppError(502, 'RIDER_UNREACHABLE', 'Rider service is unavailable');
     });
-    const body = await response.json().catch(() => ({}));
+    const body = (await response.json().catch(() => ({}))) as {
+      success?: boolean;
+      data?: T;
+      message?: string;
+      error?: unknown;
+    };
     if (!response.ok)
       throw new AppError(response.status, 'RIDER_OPERATION_FAILED', 'Rider operation failed', body);
+    // Rider API wraps payloads as { success, data }. Unwrap so admin UI can
+    // read list.items / detail fields without a double envelope.
+    if (
+      body &&
+      typeof body === 'object' &&
+      'data' in body &&
+      (body.success === true || body.data !== undefined)
+    ) {
+      return body.data as T;
+    }
     return body as T;
   }
 }

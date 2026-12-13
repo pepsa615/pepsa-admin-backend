@@ -25,6 +25,11 @@ For production, `pnpm start` launches both the API and operation worker. Use
 `pnpm start:api` or `pnpm start:worker` only when an external process manager
 runs them separately.
 
+Before serving traffic, apply pending PostgreSQL migrations with
+`pnpm prisma:migrate`. The Docker image runs this automatically on container
+start. Set `SKIP_PRISMA_MIGRATE=1` only when another release step already
+applied migrations.
+
 The PostgreSQL schema and migration are under `prisma/`. The OpenAPI source of
 truth is `src/contracts/openapi.yaml`. Never set bootstrap credentials after the
 first administrator has enrolled MFA.

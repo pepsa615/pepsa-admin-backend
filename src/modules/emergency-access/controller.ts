@@ -3,9 +3,10 @@ import { z } from 'zod';
 import type { EmergencyAccessService } from './service.js';
 
 const reason = z.string().trim().min(8).max(500);
+const platformId = z.string().trim().min(1).max(128);
 const requestSchema = z.object({
   adminUserId: z.string().uuid(),
-  platformId: z.string().uuid(),
+  platformId,
   permissions: z.array(z.string().min(3).max(120)).min(1).max(20),
   reason,
   incidentId: z.string().trim().min(3).max(120),

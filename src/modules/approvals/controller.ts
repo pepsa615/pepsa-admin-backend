@@ -3,8 +3,9 @@ import { z } from 'zod';
 import type { ApprovalService } from './service.js';
 
 const reason = z.string().trim().min(8).max(500);
+const platformId = z.string().trim().min(1).max(128);
 const requestSchema = z.object({
-  platformId: z.string().uuid().optional(),
+  platformId: platformId.optional(),
   action: z.enum([
     'role.assign',
     'role.define',

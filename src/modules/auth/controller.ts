@@ -98,6 +98,9 @@ export class AuthController {
       },
     });
   };
+  keepAlive = async (_request: Request, response: Response) => {
+    response.status(204).end();
+  };
   csrf = async (request: Request, response: Response) =>
     response.json({ data: { csrfToken: await this.service.issueCsrf(request.admin!.sessionId) } });
   stepUp = async (request: Request, response: Response) => {

@@ -18,6 +18,17 @@ export class AuthorizationMiddleware {
     private readonly audit: AuditService,
   ) {}
 
+  private refreshSessionCookie(response: Response, token: string) {
+    response.cookie(this.config.session.cookieName, token, {
+      httpOnly: true,
+      secure: this.config.session.secure,
+      sameSite: this.config.session.sameSite,
+      partitioned: this.config.session.partitioned,
+      path: '/admin-api/v1',
+      maxAge: this.config.session.ttlMs,
+    });
+  }
+
   sessionToken = (request: Request) => cookieValue(request, this.config.session.cookieName);
 
   requireSession = async (request: Request, response: Response, next: NextFunction) => {
@@ -97,11 +108,15 @@ export class AuthorizationMiddleware {
         assignmentScopes,
         stepUpAt: session.stepUpAt ?? undefined,
       };
-      if (now - session.lastSeenAt.getTime() > 60_000)
-        void this.db.adminSession.update({
+      // Slide browser cookie on every authenticated request; persist activity at most once per minute.
+      const expiresAt = new Date(now + this.config.session.ttlMs);
+      this.refreshSessionCookie(response, token);
+      if (now - session.lastSeenAt.getTime() > 60_000) {
+        await this.db.adminSession.update({
           where: { id: session.id },
-          data: { lastSeenAt: new Date() },
+          data: { lastSeenAt: new Date(now), expiresAt },
         });
+      }
       response.setHeader('cache-control', 'no-store');
       next();
     } catch (error) {
