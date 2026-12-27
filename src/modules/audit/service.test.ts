@@ -42,7 +42,9 @@ describe('AuditService.record', () => {
     // advisory lock under Serializable and aborted with P2034, surfacing as
     // 500s that masked the real upstream error.
     const tx = txStub();
-    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx));
+    const transaction = vi.fn(
+      async (fn: (tx: unknown) => Promise<unknown>, _options?: unknown) => fn(tx),
+    );
     const audit = new AuditService(makeDb(transaction));
     await expect(
       audit.record({ action: 'platform.processing-health', outcome: 'SUCCESS', requestId: 'r1' }),
