@@ -112,6 +112,10 @@ const vendorPermissions: Array<[string, RiskLevel, boolean]> = [
   ['vendor.integrations.payment.manage', 'CRITICAL', false],
   ['vendor.exceptions.operate', 'HIGH', false],
   ['vendor.audit.read', 'MEDIUM', true],
+  ['vendor.external-orders.read', 'MEDIUM', true],
+  ['vendor.external-orders.create', 'HIGH', true],
+  ['vendor.external-settlements.read', 'HIGH', true],
+  ['vendor.external-settlements.create', 'CRITICAL', false],
 ];
 const riderPermissions: Array<[string, RiskLevel, boolean]> = [
   ['rider.applications.read', 'HIGH', true],

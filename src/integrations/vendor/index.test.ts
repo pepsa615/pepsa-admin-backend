@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { VendorAdapter, vendorRouteCatalogue } from './index.js';
+import {
+  VendorAdapter,
+  partnerValidatedVendorOperations,
+  vendorRouteCatalogue,
+  type ExternalPartnerLookup,
+} from './index.js';
+import { AppError } from '../../core/errors.js';
 
 const adapter = (retries = 1) =>
   new VendorAdapter(
@@ -22,7 +28,7 @@ describe('VendorAdapter contract', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('keeps a complete explicit operation policy catalogue', () => {
-    expect(vendorRouteCatalogue).toHaveLength(36);
+    expect(vendorRouteCatalogue).toHaveLength(43);
     expect(vendorRouteCatalogue.find(({ key }) => key === 'vendor-suspend')).toMatchObject({
       method: 'POST',
       permission: 'vendor.businesses.status',
@@ -30,6 +36,38 @@ describe('VendorAdapter contract', () => {
       retryable: false,
       requiresApproval: true,
     });
+  });
+
+  it('catalogues the external partner operations exactly', () => {
+    const byKey = new Map(vendorRouteCatalogue.map((route) => [route.key, route]));
+    expect(byKey.get('external-orders-generate')).toMatchObject({
+      method: 'POST',
+      permission: 'vendor.external-orders.create',
+      risk: 'high',
+      requiresApproval: false,
+    });
+    for (const key of ['external-batches-list', 'external-orders-list', 'vendor-dispatchers-list'])
+      expect(byKey.get(key)).toMatchObject({
+        method: 'GET',
+        permission: 'vendor.external-orders.read',
+        retryable: true,
+      });
+    for (const key of ['external-settlement-create', 'external-settlement-retry'])
+      expect(byKey.get(key)).toMatchObject({
+        method: 'POST',
+        permission: 'vendor.external-settlements.create',
+        risk: 'critical',
+        requiresApproval: true,
+        retryable: false,
+      });
+    expect(byKey.get('external-settlements-list')).toMatchObject({
+      method: 'GET',
+      permission: 'vendor.external-settlements.read',
+    });
+    expect([...partnerValidatedVendorOperations].sort()).toEqual([
+      'external-orders-generate',
+      'external-settlement-create',
+    ]);
   });
 
   it('rejects undeclared operations and method drift before network access', async () => {
@@ -104,5 +142,126 @@ describe('VendorAdapter contract', () => {
       }),
     ).rejects.toMatchObject({ code: 'PLATFORM_UNAVAILABLE' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('external partner validation', () => {
+    const partner = {
+      partnerId: 'partner-1',
+      name: 'GIG Logistics',
+      active: true,
+      externalOrdersEnabled: true,
+      defaultRateMinor: 10000,
+      rateCurrency: 'NGN',
+      settlementTerms: null,
+    };
+    const withLookup = (lookup?: ExternalPartnerLookup) =>
+      new VendorAdapter(
+        'https://vendor.example',
+        1_000,
+        'pepsa-vendor-admin',
+        'long-signing-secret',
+        1,
+        5,
+        30_000,
+        lookup,
+      );
+    const generate = {
+      operation: 'external-orders-generate',
+      method: 'POST' as const,
+      actor: { ...actor, permissions: ['vendor.external-orders.create'] },
+      idempotencyKey: 'idem-ext-1',
+      payload: { partnerId: 'partner-1', partnerName: 'Forged Name', count: 100 },
+    };
+
+    it('passes the registry partnerName snapshot, ignoring the client name', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ data: { batchId: 'b1' } }), { status: 200 }),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+      const lookup = vi.fn(async () => partner);
+      await expect(withLookup(lookup).execute(generate)).resolves.toEqual({ batchId: 'b1' });
+      expect(lookup).toHaveBeenCalledWith(
+        'partner-1',
+        expect.objectContaining({ operation: 'external-orders-generate' }),
+      );
+      const body = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
+      expect(body).toMatchObject({
+        partnerId: 'partner-1',
+        partnerName: 'GIG Logistics',
+        count: 100,
+      });
+    });
+
+    it('rejects inactive or not-enabled partners before any vendor call', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      for (const record of [
+        { ...partner, active: false },
+        { ...partner, externalOrdersEnabled: false },
+      ])
+        await expect(withLookup(async () => record).execute(generate)).rejects.toMatchObject({
+          code: 'EXTERNAL_PARTNER_NOT_ENABLED',
+        });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects unknown partners and missing partnerId', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        withLookup(async () => {
+          throw new AppError(404, 'NOT_FOUND', 'Partner not found');
+        }).execute(generate),
+      ).rejects.toMatchObject({ code: 'EXTERNAL_PARTNER_NOT_FOUND' });
+      await expect(
+        withLookup(async () => partner).execute({ ...generate, payload: { count: 1 } }),
+      ).rejects.toMatchObject({ code: 'EXTERNAL_PARTNER_REQUIRED' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when partner validation is not configured', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(withLookup(undefined).execute(generate)).rejects.toMatchObject({
+        code: 'EXTERNAL_PARTNER_VALIDATION_UNAVAILABLE',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('validates settlement-create but not settlement-retry', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify({ data: { ok: true } }), { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const settlementActor = {
+        ...actor,
+        permissions: ['vendor.external-settlements.create'],
+        mfaVerified: true,
+        approvalId: 'approval-1',
+      };
+      const lookup = vi.fn(async () => ({ ...partner, externalOrdersEnabled: false }));
+      await expect(
+        withLookup(lookup).execute({
+          operation: 'external-settlement-create',
+          method: 'POST',
+          actor: settlementActor,
+          idempotencyKey: 'idem-settle-1',
+          payload: { partnerId: 'partner-1' },
+        }),
+      ).rejects.toMatchObject({ code: 'EXTERNAL_PARTNER_NOT_ENABLED' });
+      // Retry resumes an existing settlement: no re-validation, even disabled.
+      await expect(
+        withLookup(lookup).execute({
+          operation: 'external-settlement-retry',
+          method: 'POST',
+          actor: settlementActor,
+          idempotencyKey: 'idem-settle-2',
+          payload: { settlementId: 'settlement-1' },
+        }),
+      ).resolves.toEqual({ ok: true });
+      expect(lookup).toHaveBeenCalledTimes(1);
+    });
   });
 });
