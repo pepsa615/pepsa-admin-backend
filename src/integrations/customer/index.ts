@@ -8,6 +8,11 @@ const routes = [
   { key: 'customer-detail', method: 'GET', path: '/internal/admin/v1/customers/{userId}', permission: 'customer.customers.read', risk: 'high' },
   { key: 'customer-status', method: 'POST', path: '/internal/admin/v1/customers/{userId}/status', permission: 'customer.customers.manage', risk: 'critical' },
   { key: 'customer-wallet-provision', method: 'POST', path: '/internal/admin/v1/customers/{userId}/wallet/provision', permission: 'customer.customers.manage', risk: 'critical' },
+  { key: 'customer-create', method: 'POST', path: '/internal/admin/v1/customers', permission: 'customer.customers.manage', risk: 'high' },
+  { key: 'customer-order-create', method: 'POST', path: '/internal/admin/v1/customers/{userId}/orders', permission: 'customer.customers.manage', risk: 'high' },
+  { key: 'customer-order-payment-link-regenerate', method: 'POST', path: '/internal/admin/v1/orders/{orderId}/payment-link', permission: 'customer.customers.manage', risk: 'high' },
+  { key: 'customer-order-payment-link-cancel', method: 'POST', path: '/internal/admin/v1/orders/{orderId}/payment-link/cancel', permission: 'customer.customers.manage', risk: 'high' },
+  { key: 'customer-order-payment-link-get', method: 'GET', path: '/internal/admin/v1/orders/{orderId}/payment-link', permission: 'customer.customers.read', risk: 'high' },
   { key: 'referral-program-get', method: 'GET', path: '/internal/admin/v1/referral/program', permission: 'customer.referral.read', risk: 'medium' },
   { key: 'referral-program-update', method: 'POST', path: '/internal/admin/v1/referral/program', permission: 'customer.referral.manage', risk: 'high' },
   { key: 'referral-campaigns-list', method: 'GET', path: '/internal/admin/v1/referral/campaigns', permission: 'customer.referral.read', risk: 'medium' },
@@ -15,6 +20,8 @@ const routes = [
   { key: 'referral-campaign-update', method: 'POST', path: '/internal/admin/v1/referral/campaigns/{campaignId}', permission: 'customer.referral.manage', risk: 'high' },
   { key: 'referral-stats', method: 'GET', path: '/internal/admin/v1/referral/stats', permission: 'customer.referral.read', risk: 'medium' },
 ] as const;
+
+export const customerRouteCatalogue = routes;
 
 export class CustomerAdapter implements PlatformAdapter {
   readonly key = 'customer';
@@ -57,7 +64,7 @@ export class CustomerAdapter implements PlatformAdapter {
 
     let path: string = route.path;
     const payload = operation.payload ? { ...operation.payload } : undefined;
-    for (const key of ['userId', 'campaignId'] as const) {
+    for (const key of ['userId', 'campaignId', 'orderId'] as const) {
       const fromPayload = payload?.[key];
       const fromQuery = operation.query?.get(key);
       const value =
