@@ -42,15 +42,18 @@ export class AuditService {
   constructor(private readonly db: Database) {}
 
   async record(input: AuditInput) {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         return await this.db.$transaction(
           async (tx) => {
             // The audit log is a single integrity chain. Serialise writers at the
             // database boundary so concurrent dashboard reads cannot race while
-            // selecting the current head and exhaust the generic transaction
-            // retry budget (P2034). The lock is transaction-scoped and is
-            // released automatically on commit/rollback.
+            // selecting the current head. The lock is transaction-scoped and is
+            // released automatically on commit/rollback. ReadCommitted is
+            // deliberate: under Serializable, writers queued on the advisory
+            // lock still abort with P2034 (their snapshot predates the lock
+            // wait), which turned parallel matching-board panels into 500s on
+            // 2026-12-28. The advisory lock alone orders the chain head.
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(706_377_201)`;
             const previous = await tx.auditEvent.findFirst({ orderBy: { sequence: 'desc' } });
             const material = canonical(materialFor(input, previous?.integrityHash ?? null));
@@ -74,15 +77,18 @@ export class AuditService {
             await tx.auditDelivery.create({ data: { auditEventId: event.id } });
             return event;
           },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+          { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
         );
       } catch (error) {
         if (
           !(error instanceof Prisma.PrismaClientKnownRequestError) ||
           error.code !== 'P2034' ||
-          attempt === 2
+          attempt === 4
         )
           throw error;
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(500, 25 * 2 ** attempt) + Math.random() * 25),
+        );
       }
     }
     throw new Error('Audit persistence retry exhausted');
