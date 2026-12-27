@@ -48,6 +48,101 @@ describe('PepsaOrderAdapter', () => {
     });
   });
 
+  it('exposes matching-board reads under the existing processing permission', async () => {
+    const adapter = createAdapter();
+    const capabilities = await adapter.capabilities('platform-id');
+    for (const key of [
+      'processing-pool',
+      'processing-runs',
+      'processing-batches',
+      'processing-fleet-eligibility',
+      'processing-health',
+    ]) {
+      expect(capabilities.operations.find((op) => op.key === key)).toMatchObject({
+        method: 'GET',
+        permission: 'order.processing.read',
+        risk: 'low',
+      });
+    }
+  });
+
+  it.each([
+    ['processing-runs', '/internal/v1/processing/runs?page=2&pageSize=25'],
+    ['processing-batches', '/internal/v1/processing/batches?page=1&pageSize=25'],
+    [
+      'processing-fleet-eligibility',
+      '/internal/v1/processing/fleet-eligibility?state=Lagos&mobility=MOTORCYCLE',
+    ],
+    ['processing-health', '/internal/v1/processing/health'],
+  ])('proxies %s to %s forwarding query params', async (operation, expectedPath) => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ data: { items: [] } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const adapter = createAdapter();
+    const query = expectedPath.includes('?')
+      ? new URLSearchParams(expectedPath.split('?')[1])
+      : undefined;
+    await expect(
+      adapter.execute({
+        operation,
+        method: 'GET',
+        query,
+        actor: {
+          actorId: 'admin-1',
+          platformId: 'platform-id',
+          permissions: ['order.processing.read'],
+          requestId: `req-${operation}`,
+        },
+      }),
+    ).resolves.toEqual({ items: [] });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`https://order.example${expectedPath}`);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe('GET');
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).body).toBeUndefined();
+  });
+
+  it('forwards pool filters including partnerId (not a path param on the pool route)', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ data: { items: [], total: 0 } }), { status: 200 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const adapter = createAdapter();
+    await adapter.execute({
+      operation: 'processing-pool',
+      method: 'GET',
+      query: new URLSearchParams({
+        state: 'Lagos',
+        partnerId: 'partner-1',
+        status: 'HELD',
+        holdCode: 'FLEET_STALE',
+        mobility: 'MOTORCYCLE',
+        search: 'waybill-9',
+        page: '2',
+        pageSize: '25',
+      }),
+      actor: {
+        actorId: 'admin-1',
+        platformId: 'platform-id',
+        permissions: ['order.processing.read'],
+        requestId: 'req-pool-filters',
+      },
+    });
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+    expect(url.pathname).toBe('/internal/v1/processing/pool');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      state: 'Lagos',
+      partnerId: 'partner-1',
+      status: 'HELD',
+      holdCode: 'FLEET_STALE',
+      mobility: 'MOTORCYCLE',
+      search: 'waybill-9',
+      page: '2',
+      pageSize: '25',
+    });
+  });
+
   it('probes fleet health for platform availability', async () => {
     const fetchMock = vi
       .fn()
