@@ -691,6 +691,22 @@ export class PepsaOrderAdapter implements PlatformAdapter {
     }
 
     if (!response || response.status >= 500) {
+      // Log the upstream target and failure class: a bare 503 hid a dead
+      // ORDER_SERVICE_BASE_URL port on 2026-12-28. No headers/secrets here.
+      const cause = (lastError as { cause?: { code?: string } } | undefined)?.cause;
+      logger.error(
+        {
+          event: 'PLATFORM_UNAVAILABLE',
+          platform: this.key,
+          upstreamOrigin: new URL(this.baseUrl).origin,
+          path,
+          status: response?.status,
+          errorName: lastError instanceof Error ? lastError.name : undefined,
+          errorCode: cause?.code,
+          requestId,
+        },
+        'Pepsa Order upstream unavailable',
+      );
       this.failures += 1;
       if (this.failures >= this.circuitFailureThreshold) {
         this.openUntil = Date.now() + this.circuitOpenMs;
