@@ -42,28 +42,31 @@ describe('VendorAdapter contract', () => {
     const byKey = new Map(vendorRouteCatalogue.map((route) => [route.key, route]));
     expect(byKey.get('external-orders-generate')).toMatchObject({
       method: 'POST',
-      permission: 'vendor.external-orders.create',
+      permission: 'vendor.external-orders.manage',
       risk: 'high',
       requiresApproval: false,
     });
-    for (const key of ['external-batches-list', 'external-orders-list', 'vendor-dispatchers-list'])
+    for (const key of [
+      'external-orders-list',
+      'external-batches-list',
+      'external-settlement-list',
+      'vendor-dispatchers-list',
+    ])
       expect(byKey.get(key)).toMatchObject({
         method: 'GET',
         permission: 'vendor.external-orders.read',
+        risk: 'high',
         retryable: true,
       });
     for (const key of ['external-settlement-create', 'external-settlement-retry'])
       expect(byKey.get(key)).toMatchObject({
         method: 'POST',
-        permission: 'vendor.external-settlements.create',
+        permission: 'vendor.external-orders.manage',
         risk: 'critical',
         requiresApproval: true,
         retryable: false,
       });
-    expect(byKey.get('external-settlements-list')).toMatchObject({
-      method: 'GET',
-      permission: 'vendor.external-settlements.read',
-    });
+    expect(byKey.has('external-settlements-list')).toBe(false);
     expect([...partnerValidatedVendorOperations].sort()).toEqual([
       'external-orders-generate',
       'external-settlement-create',
@@ -168,7 +171,7 @@ describe('VendorAdapter contract', () => {
     const generate = {
       operation: 'external-orders-generate',
       method: 'POST' as const,
-      actor: { ...actor, permissions: ['vendor.external-orders.create'] },
+      actor: { ...actor, permissions: ['vendor.external-orders.manage'] },
       idempotencyKey: 'idem-ext-1',
       payload: { partnerId: 'partner-1', partnerName: 'Forged Name', count: 100 },
     };
@@ -237,7 +240,7 @@ describe('VendorAdapter contract', () => {
       vi.stubGlobal('fetch', fetchMock);
       const settlementActor = {
         ...actor,
-        permissions: ['vendor.external-settlements.create'],
+        permissions: ['vendor.external-orders.manage'],
         mfaVerified: true,
         approvalId: 'approval-1',
       };

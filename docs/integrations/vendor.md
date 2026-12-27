@@ -27,12 +27,11 @@ Production enablement requires a scoped read, review decision, critical fee appr
 ## External partner orders and settlement
 
 Operation keys (lockstep with the vendor-api capability contract):
-`external-orders-generate` (POST, `vendor.external-orders.create`, high),
-`external-batches-list` / `external-orders-list` / `vendor-dispatchers-list`
-(GET, `vendor.external-orders.read`, medium), `external-settlement-create` /
-`external-settlement-retry` (POST, `vendor.external-settlements.create`,
-critical — MFA + dual control), `external-settlements-list` (GET,
-`vendor.external-settlements.read`, high).
+`external-orders-generate` (POST, `vendor.external-orders.manage`, high),
+`external-orders-list` / `external-batches-list` / `external-settlement-list`
+/ `vendor-dispatchers-list` (GET, `vendor.external-orders.read`, high),
+`external-settlement-create` / `external-settlement-retry` (POST,
+`vendor.external-orders.manage`, critical — MFA + dual control).
 
 Before `external-orders-generate` and `external-settlement-create`, Admin
 validates `payload.partnerId` against the order-inflow partner registry

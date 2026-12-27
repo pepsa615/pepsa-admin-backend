@@ -59,13 +59,13 @@ export const vendorRouteCatalogue: readonly VendorRoute[] = Object.freeze(
     // External (off-platform) partner orders + settlement. Operation keys,
     // permissions and risk must stay in lockstep with the vendor-api
     // capability contract (slice A).
-    ['external-orders-generate', 'POST', 'vendor.external-orders.create', 'high'],
-    ['external-batches-list', 'GET', 'vendor.external-orders.read', 'medium'],
-    ['external-orders-list', 'GET', 'vendor.external-orders.read', 'medium'],
-    ['vendor-dispatchers-list', 'GET', 'vendor.external-orders.read', 'medium'],
-    ['external-settlement-create', 'POST', 'vendor.external-settlements.create', 'critical'],
-    ['external-settlement-retry', 'POST', 'vendor.external-settlements.create', 'critical'],
-    ['external-settlements-list', 'GET', 'vendor.external-settlements.read', 'high'],
+    ['external-orders-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['external-batches-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['external-settlement-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['vendor-dispatchers-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['external-orders-generate', 'POST', 'vendor.external-orders.manage', 'high'],
+    ['external-settlement-create', 'POST', 'vendor.external-orders.manage', 'critical'],
+    ['external-settlement-retry', 'POST', 'vendor.external-orders.manage', 'critical'],
   ].map(([key, method, permission, risk]) => ({
     key,
     method,
