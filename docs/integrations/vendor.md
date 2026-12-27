@@ -23,3 +23,21 @@ Each staging/production deployment has an independent Vendor base URL and Adminâ
 ## Production gate
 
 Production enablement requires a scoped read, review decision, critical fee approval, provisioning reconciliation and delivery replay through the UI with correlated Admin/Vendor audit IDs, plus the roadmap security and financial certification evidence.
+
+## External partner orders and settlement
+
+Operation keys (lockstep with the vendor-api capability contract):
+`external-orders-generate` (POST, `vendor.external-orders.manage`, high),
+`external-orders-list` / `external-batches-list` / `external-settlement-list`
+/ `vendor-dispatchers-list` (GET, `vendor.external-orders.read`, high),
+`external-settlement-create` / `external-settlement-retry` (POST,
+`vendor.external-orders.manage`, critical â€” MFA + dual control).
+
+Before `external-orders-generate` and `external-settlement-create`, Admin
+validates `payload.partnerId` against the order-inflow partner registry
+(internal partner get): the partner must exist, be `active`, and have
+`externalOrdersEnabled`. The registry `name` is passed to Vendor as the
+`partnerName` snapshot, ignoring any client-supplied name. Validation fails
+closed when the registry lookup is not configured or unreachable.
+`external-settlement-retry` is not re-validated, so disabling a partner does
+not strand an already-created settlement.

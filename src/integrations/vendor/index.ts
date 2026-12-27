@@ -56,6 +56,16 @@ export const vendorRouteCatalogue: readonly VendorRoute[] = Object.freeze(
     ['fee-policy-activate', 'POST', 'vendor.fees.manage', 'critical'],
     ['fee-policy-retire', 'POST', 'vendor.fees.manage', 'critical'],
     ['fee-assessment-adjust', 'POST', 'vendor.fees.manage', 'critical'],
+    // External (off-platform) partner orders + settlement. Operation keys,
+    // permissions and risk must stay in lockstep with the vendor-api
+    // capability contract (slice A).
+    ['external-orders-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['external-batches-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['external-settlement-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['vendor-dispatchers-list', 'GET', 'vendor.external-orders.read', 'high'],
+    ['external-orders-generate', 'POST', 'vendor.external-orders.manage', 'high'],
+    ['external-settlement-create', 'POST', 'vendor.external-orders.manage', 'critical'],
+    ['external-settlement-retry', 'POST', 'vendor.external-orders.manage', 'critical'],
   ].map(([key, method, permission, risk]) => ({
     key,
     method,
@@ -66,6 +76,40 @@ export const vendorRouteCatalogue: readonly VendorRoute[] = Object.freeze(
     timeoutClass: method === 'GET' ? 'read' : 'mutation',
   })),
 ) as readonly VendorRoute[];
+
+/** Partner registry record as exposed by order-inflow internal partner get. */
+export type ExternalPartnerRecord = {
+  partnerId: string;
+  name: string;
+  active: boolean;
+  externalOrdersEnabled: boolean;
+  defaultRateMinor?: number | null;
+  rateCurrency?: string;
+  settlementTerms?: string | null;
+};
+
+/**
+ * Resolves a partner from the order-inflow registry. Injected by the
+ * registry wiring; when absent, partner-validated operations fail closed.
+ */
+export type ExternalPartnerLookup = (
+  partnerId: string,
+  operation: PlatformOperationRequest,
+) => Promise<ExternalPartnerRecord>;
+
+/**
+ * Operations that create external-partner money/order state. The partner is
+ * validated against the order-inflow registry (exists, active and
+ * externalOrdersEnabled) before the vendor call, and the registry name is
+ * passed as the partnerName snapshot, ignoring any client-supplied name.
+ * external-settlement-retry is deliberately not re-validated: it resumes an
+ * already-created settlement and must not strand it if the partner is later
+ * disabled.
+ */
+export const partnerValidatedVendorOperations: ReadonlySet<string> = new Set([
+  'external-orders-generate',
+  'external-settlement-create',
+]);
 
 export class VendorAdapter implements PlatformAdapter {
   readonly key = 'vendor';
@@ -82,6 +126,7 @@ export class VendorAdapter implements PlatformAdapter {
     private readonly retryAttempts = 2,
     private readonly circuitFailureThreshold = 5,
     private readonly circuitOpenMs = 30_000,
+    private readonly partnerLookup?: ExternalPartnerLookup,
   ) {}
 
   async checkHealth(platformId: string): Promise<PlatformHealth> {
@@ -131,7 +176,7 @@ export class VendorAdapter implements PlatformAdapter {
     return value;
   }
 
-  execute<T>(operation: PlatformOperationRequest): Promise<T> {
+  async execute<T>(operation: PlatformOperationRequest): Promise<T> {
     const route = vendorRouteCatalogue.find(({ key }) => key === operation.operation);
     if (!route)
       throw new AppError(404, 'OPERATION_NOT_SUPPORTED', 'Vendor operation is not supported');
@@ -145,15 +190,66 @@ export class VendorAdapter implements PlatformAdapter {
         'APPROVAL_REQUIRED',
         'Recent MFA and approved dual control are required',
       );
+    const payload = partnerValidatedVendorOperations.has(operation.operation)
+      ? await this.validatedExternalPartnerPayload(operation)
+      : operation.payload;
     const query = operation.query?.size ? `?${operation.query}` : '';
     return this.request<T>(
       `/internal/admin/v1/operations/${encodeURIComponent(operation.operation)}${query}`,
       {
         method: operation.method,
-        body: operation.payload ? JSON.stringify(operation.payload) : undefined,
+        body: payload ? JSON.stringify(payload) : undefined,
       },
       operation,
     );
+  }
+
+  private async validatedExternalPartnerPayload(
+    operation: PlatformOperationRequest,
+  ): Promise<Record<string, unknown>> {
+    const partnerId = operation.payload?.partnerId;
+    if (typeof partnerId !== 'string' || !partnerId.trim() || partnerId.length > 128)
+      throw new AppError(
+        422,
+        'EXTERNAL_PARTNER_REQUIRED',
+        'A partnerId from the partner registry is required',
+      );
+    if (!this.partnerLookup)
+      throw new AppError(
+        503,
+        'EXTERNAL_PARTNER_VALIDATION_UNAVAILABLE',
+        'Partner registry validation is not configured',
+      );
+    let partner: ExternalPartnerRecord;
+    try {
+      partner = await this.partnerLookup(partnerId.trim(), operation);
+    } catch (error) {
+      if (error instanceof AppError && error.status === 404)
+        throw new AppError(
+          422,
+          'EXTERNAL_PARTNER_NOT_FOUND',
+          'Partner does not exist in the partner registry',
+        );
+      throw error;
+    }
+    if (!partner || partner.active !== true || partner.externalOrdersEnabled !== true)
+      throw new AppError(
+        422,
+        'EXTERNAL_PARTNER_NOT_ENABLED',
+        'Partner is not active with external orders enabled',
+      );
+    if (typeof partner.name !== 'string' || !partner.name.trim())
+      throw new AppError(
+        502,
+        'EXTERNAL_PARTNER_REGISTRY_INVALID',
+        'Partner registry returned an invalid partner record',
+      );
+    // Snapshot from the registry; any client-supplied partnerName is ignored.
+    return {
+      ...operation.payload,
+      partnerId: partner.partnerId || partnerId.trim(),
+      partnerName: partner.name,
+    };
   }
 
   private systemOperation(platformId: string): PlatformOperationRequest {

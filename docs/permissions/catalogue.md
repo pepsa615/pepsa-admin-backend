@@ -79,6 +79,8 @@ The Vendor destination re-authorizes every key using audience `pepsa-vendor-admi
 | `vendor.integrations.payment.manage` | CRITICAL | no          | MFA + dual approval            |
 | `vendor.exceptions.operate`          | HIGH     | no          | reason + idempotency           |
 | `vendor.audit.read`                  | MEDIUM   | yes         | bounded range/export           |
+| `vendor.external-orders.read`        | HIGH     | yes         | vendor scope                   |
+| `vendor.external-orders.manage`      | CRITICAL | no          | generate: reason + idempotency; settlement create/retry: MFA + dual approval; partner validated active + externalOrdersEnabled in order-inflow registry, registry name snapshotted (retry resumes an existing settlement without re-validation) |
 
 Session revocation, provisioning retry/reconciliation, event replay, exception resolution and fee activation are mutations. They require a reason and idempotency key even when the table risk is below CRITICAL.
 
