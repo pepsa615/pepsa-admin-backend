@@ -73,6 +73,59 @@ describe('VendorAdapter contract', () => {
     ]);
   });
 
+  it('rejects a future external-order occurredAt before the vendor call', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const lookup: ExternalPartnerLookup = async () => ({
+      partnerId: 'partner-gig',
+      name: 'GIG',
+      active: true,
+      externalOrdersEnabled: true,
+    });
+    const withLookup = new VendorAdapter(
+      'https://vendor.example',
+      1_000,
+      'pepsa-vendor-admin',
+      'long-signing-secret',
+      1,
+      5,
+      30_000,
+      lookup,
+    );
+    const generateActor = {
+      ...actor,
+      permissions: ['vendor.external-orders.manage'],
+    };
+    await expect(
+      withLookup.execute({
+        operation: 'external-orders-generate',
+        method: 'POST',
+        actor: generateActor,
+        payload: {
+          partnerId: 'partner-gig',
+          occurredAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'EXTERNAL_ORDER_DATE_FUTURE' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    // Past date passes through normalised to a UTC instant.
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ data: { id: 'batch-1' } }), { status: 200 }),
+    );
+    await withLookup.execute({
+      operation: 'external-orders-generate',
+      method: 'POST',
+      actor: generateActor,
+      payload: { partnerId: 'partner-gig', occurredAt: '2026-12-28T09:15:00+01:00' },
+    });
+    const sent = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string) as Record<
+      string,
+      unknown
+    >;
+    expect(sent.occurredAt).toBe('2026-12-28T08:15:00.000Z');
+    expect(sent.partnerName).toBe('GIG');
+  });
+
   it('rejects undeclared operations and method drift before network access', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

@@ -244,9 +244,32 @@ export class VendorAdapter implements PlatformAdapter {
         'EXTERNAL_PARTNER_REGISTRY_INVALID',
         'Partner registry returned an invalid partner record',
       );
+    // External order business date/time: today or past only (5-minute
+    // clock-skew allowance). Vendor-api re-validates; fail fast here too.
+    let occurredAt: string | undefined;
+    if (operation.operation === 'external-orders-generate') {
+      const raw = operation.payload?.occurredAt;
+      if (raw !== undefined && raw !== null && raw !== '') {
+        const parsed = typeof raw === 'string' ? new Date(raw) : new Date(NaN);
+        if (Number.isNaN(parsed.getTime()))
+          throw new AppError(
+            422,
+            'EXTERNAL_ORDER_DATE_INVALID',
+            'occurredAt must be a valid date/time',
+          );
+        if (parsed.getTime() > Date.now() + 5 * 60_000)
+          throw new AppError(
+            422,
+            'EXTERNAL_ORDER_DATE_FUTURE',
+            'occurredAt cannot be in the future; use today or a previous date/time',
+          );
+        occurredAt = parsed.toISOString();
+      }
+    }
     // Snapshot from the registry; any client-supplied partnerName is ignored.
     return {
       ...operation.payload,
+      ...(occurredAt ? { occurredAt } : {}),
       partnerId: partner.partnerId || partnerId.trim(),
       partnerName: partner.name,
     };
