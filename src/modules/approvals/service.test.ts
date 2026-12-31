@@ -180,3 +180,30 @@ describe('approval persistence errors', () => {
     ).rejects.toMatchObject({ status: 409, code: 'APPROVAL_ALREADY_DECIDED' });
   });
 });
+
+describe('operation.execute approvalsRequired enforcement', () => {
+  it('raises client-supplied approvalsRequired=1 to 2 server-side', async () => {
+    const create = vi.fn(async ({ data }: any) => ({ ...approvalIncludeRow, ...data }));
+    const db = {
+      platform: { findUnique: vi.fn().mockResolvedValue({ id: 'platform-1' }) },
+      approvalRequest: { create },
+    } as unknown as Database;
+    const service = new ApprovalService(
+      db,
+      { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService,
+      { create: vi.fn() } as unknown as NotificationService,
+    );
+    await service.request({
+      requesterId: 'requester-id',
+      platformId: 'platform-1',
+      action: 'operation.execute',
+      riskLevel: 'CRITICAL',
+      reason: 'critical operation please',
+      payload: { operation: 'x' },
+      approvalsRequired: 1,
+      expiresAt: new Date(Date.now() + 60_000),
+      requestId: 'req-1',
+    });
+    expect(create.mock.calls[0][0].data.approvalsRequired).toBe(2);
+  });
+});

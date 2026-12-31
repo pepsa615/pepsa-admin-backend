@@ -106,6 +106,11 @@ export type ExternalPartnerLookup = (
  * already-created settlement and must not strand it if the partner is later
  * disabled.
  */
+export const dualControlBypassVendorOperations: ReadonlySet<string> = new Set([
+  'external-settlement-create',
+  'external-settlement-retry',
+]);
+
 export const partnerValidatedVendorOperations: ReadonlySet<string> = new Set([
   'external-orders-generate',
   'external-settlement-create',
@@ -184,7 +189,15 @@ export class VendorAdapter implements PlatformAdapter {
       throw new AppError(405, 'OPERATION_METHOD_INVALID', 'Vendor operation method is invalid');
     if (!operation.actor.permissions.includes(route.permission))
       throw new AppError(403, 'PERMISSION_DENIED', `${route.permission} permission required`);
-    if (route.requiresApproval && (!operation.actor.mfaVerified || !operation.actor.approvalId))
+    if (
+      route.requiresApproval &&
+      (!operation.actor.mfaVerified ||
+        !(
+          operation.actor.approvalId ||
+          (operation.actor.dualControlBypass === 'admin.super' &&
+            dualControlBypassVendorOperations.has(operation.operation))
+        ))
+    )
       throw new AppError(
         403,
         'APPROVAL_REQUIRED',
@@ -321,6 +334,7 @@ export class VendorAdapter implements PlatformAdapter {
             resourceScopes: operation.actor.resourceScopes,
             mfaVerified: operation.actor.mfaVerified,
             approvalId: operation.actor.approvalId,
+            dualControlBypass: operation.actor.dualControlBypass,
             jti: randomUUID(),
             iat: Math.floor(Date.now() / 1_000),
             exp: Math.floor(Date.now() / 1_000) + 60,

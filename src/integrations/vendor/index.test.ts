@@ -180,6 +180,77 @@ describe('VendorAdapter contract', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('super bypass claim signs into JWT for settlement ops only, MFA still required', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ data: { ok: true } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const lookup: ExternalPartnerLookup = async () => ({
+      partnerId: 'gig',
+      name: 'GIG',
+      active: true,
+      externalOrdersEnabled: true,
+    });
+    const withLookup = new VendorAdapter(
+      'https://vendor.example',
+      1_000,
+      'pepsa-vendor-admin',
+      'long-signing-secret',
+      1,
+      5,
+      30_000,
+      lookup,
+    );
+    await withLookup.execute({
+      operation: 'external-settlement-create',
+      method: 'POST',
+      actor: {
+        ...actor,
+        permissions: ['vendor.external-orders.manage'],
+        mfaVerified: true,
+        dualControlBypass: 'admin.super',
+      },
+      idempotencyKey: 'idem-bypass',
+      payload: { partnerId: 'gig', vendorId: 'v1', reason: 'settle now please' },
+    });
+    const headers = fetchMock.mock.calls[0][1].headers;
+    const claims = JSON.parse(
+      Buffer.from(headers.authorization.split('.')[1], 'base64url').toString(),
+    );
+    expect(claims.dualControlBypass).toBe('admin.super');
+    expect(claims.approvalId).toBeUndefined();
+    // Bypass on non-allowlisted critical op and without MFA both rejected pre-network.
+    fetchMock.mockClear();
+    await expect(
+      withLookup.execute({
+        operation: 'vendor-suspend',
+        method: 'POST',
+        actor: {
+          ...actor,
+          permissions: ['vendor.businesses.status'],
+          mfaVerified: true,
+          dualControlBypass: 'admin.super',
+        },
+        idempotencyKey: 'idem-x',
+        payload: { vendorId: 'v1', reason: 'suspend vendor now' },
+      }),
+    ).rejects.toMatchObject({ code: 'APPROVAL_REQUIRED' });
+    await expect(
+      withLookup.execute({
+        operation: 'external-settlement-retry',
+        method: 'POST',
+        actor: {
+          ...actor,
+          permissions: ['vendor.external-orders.manage'],
+          dualControlBypass: 'admin.super',
+        },
+        idempotencyKey: 'idem-y',
+        payload: { settlementId: 's1', reason: 'retry settlement now' },
+      }),
+    ).rejects.toMatchObject({ code: 'APPROVAL_REQUIRED' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('does not retry mutations even when idempotent', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('unavailable', { status: 503 }));
     vi.stubGlobal('fetch', fetchMock);

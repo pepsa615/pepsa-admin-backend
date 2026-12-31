@@ -24,7 +24,10 @@ const approvalInclude = {
 };
 
 function rethrowApprovalSchemaError(error: unknown): never {
-  if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2021' || error.code === 'P2022'))
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === 'P2021' || error.code === 'P2022')
+  )
     throw new AppError(
       503,
       'GOVERNANCE_SCHEMA_UNAVAILABLE',
@@ -84,6 +87,10 @@ export class ApprovalService {
     expiresAt: Date;
     requestId: string;
   }) {
+    // Dual control is server-enforced: operation.execute always needs two
+    // independent approvals, whatever the client asked for.
+    if (input.action === 'operation.execute' && input.approvalsRequired < 2)
+      input = { ...input, approvalsRequired: 2 };
     if (input.expiresAt <= new Date() || input.expiresAt.getTime() > Date.now() + 24 * 60 * 60_000)
       throw new AppError(422, 'INVALID_APPROVAL_EXPIRY', 'Approval must expire within 24 hours');
     if (input.platformId) {
@@ -195,13 +202,21 @@ export class ApprovalService {
         );
         break;
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034' && attempt < 2)
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2034' &&
+          attempt < 2
+        )
           continue;
         mapApprovalWriteError(error);
       }
     }
     if (!result)
-      throw new AppError(409, 'APPROVAL_BUSY', 'Concurrent approval activity prevented recording this decision. Try again.');
+      throw new AppError(
+        409,
+        'APPROVAL_BUSY',
+        'Concurrent approval activity prevented recording this decision. Try again.',
+      );
     try {
       await Promise.all([
         this.audit.record({
@@ -281,6 +296,7 @@ export class ApprovalService {
       approval.status !== 'APPROVED' ||
       approval.expiresAt <= new Date() ||
       approval.requesterId !== input.requesterId ||
+      (input.action === 'operation.execute' && approval.approvalsRequired < 2) ||
       approval.action !== input.action ||
       (approval.platformId ?? undefined) !== input.platformId ||
       canonicalJson(approval.payload) !== canonicalJson(input.payload)

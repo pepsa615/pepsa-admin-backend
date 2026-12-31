@@ -72,7 +72,23 @@ export class OperationService {
         'OPERATION_CONTEXT_REQUIRED',
         'Mutations require an idempotency key and reason',
       );
-    if (input.method === 'POST' && capability.risk === 'critical')
+    // Super-admin (admin.super, server-derived permissions) dual-control
+    // bypass, scoped ONLY to external settlement create/retry on the
+    // vendor platform. MFA step-up still applies upstream; every other
+    // critical operation still requires approved dual control.
+    const dualControlBypass =
+      input.method === 'POST' &&
+      capability.risk === 'critical' &&
+      platform.key === 'vendor' &&
+      (input.operation === 'external-settlement-create' ||
+        input.operation === 'external-settlement-retry') &&
+      input.permissions.has('admin.super')
+        ? ('admin.super' as const)
+        : undefined;
+    const bypassAudit = dualControlBypass
+      ? { dualControlBypass, bypassBasis: 'admin.super' }
+      : undefined;
+    if (input.method === 'POST' && capability.risk === 'critical' && !dualControlBypass)
       await ApprovalService.assertApproved(this.db, {
         id: input.approvalId,
         requesterId: input.actorId,
@@ -122,7 +138,7 @@ export class OperationService {
             requestId: input.requestId,
             permission: capability.permission,
             environmentId: input.environmentId,
-            approvalId: input.approvalId,
+            approvalId: dualControlBypass ? null : input.approvalId,
             resourceScopes: resourceScopes as Prisma.InputJsonValue | undefined,
             ...(capability.async ? {} : { startedAt: new Date() }),
           },
@@ -159,7 +175,8 @@ export class OperationService {
           environment: input.environment,
           resourceScopes,
           mfaVerified: input.method === 'POST',
-          approvalId: input.approvalId,
+          approvalId: dualControlBypass ? undefined : input.approvalId,
+          dualControlBypass,
         },
         idempotencyKey: input.idempotencyKey,
         payload:
@@ -184,6 +201,7 @@ export class OperationService {
         outcome: 'SUCCESS',
         reason: input.reason,
         requestId: input.requestId,
+        metadata: bypassAudit,
       });
       return data;
     } catch (error) {
@@ -217,6 +235,7 @@ export class OperationService {
         metadata: {
           errorCode: error instanceof AppError ? error.code : 'PLATFORM_ERROR',
           message: error instanceof AppError ? error.message : undefined,
+          ...bypassAudit,
         },
       });
       await this.notifications?.create({

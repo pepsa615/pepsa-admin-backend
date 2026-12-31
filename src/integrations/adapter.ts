@@ -13,6 +13,7 @@ export interface ActorContext {
   resourceScopes?: Array<Record<string, unknown>>;
   mfaVerified?: boolean;
   approvalId?: string;
+  dualControlBypass?: 'admin.super';
 }
 
 export interface PlatformCapabilities {
