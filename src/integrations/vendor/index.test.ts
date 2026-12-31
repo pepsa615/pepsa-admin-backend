@@ -213,9 +213,9 @@ describe('VendorAdapter contract', () => {
       idempotencyKey: 'idem-bypass',
       payload: { partnerId: 'gig', vendorId: 'v1', reason: 'settle now please' },
     });
-    const headers = fetchMock.mock.calls[0][1].headers;
+    const headers = fetchMock.mock.calls[0]![1].headers;
     const claims = JSON.parse(
-      Buffer.from(headers.authorization.split('.')[1], 'base64url').toString(),
+      Buffer.from(headers.authorization.split('.')[1]!, 'base64url').toString(),
     );
     expect(claims.dualControlBypass).toBe('admin.super');
     expect(claims.approvalId).toBeUndefined();

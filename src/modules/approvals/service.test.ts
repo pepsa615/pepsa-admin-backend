@@ -204,6 +204,6 @@ describe('operation.execute approvalsRequired enforcement', () => {
       expiresAt: new Date(Date.now() + 60_000),
       requestId: 'req-1',
     });
-    expect(create.mock.calls[0][0].data.approvalsRequired).toBe(2);
+    expect(create.mock.calls[0]![0].data.approvalsRequired).toBe(2);
   });
 });
